@@ -56,9 +56,23 @@ const $=id=>document.getElementById(id), val=id=>$(id)?.value?.trim()??'', num=i
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function table(headers,rows){if(!rows.length)return '<div class="empty">لا توجد سجلات بعد</div>';return `<table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`}
 function tr(cells){return `<tr>${cells.map(c=>`<td>${c??'—'}</td>`).join('')}</tr>`}
-function actionBtn(type,id,label='حذف'){return `<button class="btn small danger" data-del="${type}" data-id="${esc(id)}">${label}</button>`}
+function actionBtn(type,id,label='حذف'){return `<span class="record-actions"><button class="btn small" data-edit="${type}" data-id="${esc(id)}" title="تعديل بيانات السجل">تعديل</button> <button class="btn small danger" data-del="${type}" data-id="${esc(id)}">${label}</button></span>`}
+function editItem(type,id){
+ if(!Array.isArray(db[type])){alert('نوع السجل غير صالح.');return}
+ const index=db[type].findIndex(x=>(x.id??x.key)===id);
+ if(index<0){alert('لم يتم العثور على السجل. حدّث الصفحة وحاول مجدداً.');return}
+ const original=db[type][index], identity=original.id??original.key;
+ const raw=prompt('تعديل السجل بصيغة JSON.\nعدّل القيم المطلوبة فقط، واترك الحقول الأخرى كما هي. لا تغيّر id أو key.\n\n',JSON.stringify(original,null,2));
+ if(raw===null)return;
+ let edited;
+ try{edited=JSON.parse(raw)}catch(e){alert('صيغة JSON غير صحيحة؛ لم يتم حفظ أي تغيير.');return}
+ if(!edited||typeof edited!=='object'||Array.isArray(edited)){alert('يجب إدخال كائن سجل صالح.');return}
+ if((original.id!==undefined&&edited.id!==identity)||(original.key!==undefined&&edited.key!==identity)){alert('لا يمكن تغيير معرّف السجل id أو key.');return}
+ db[type][index]={...edited,...(original.id!==undefined?{id:original.id}:{}),...(original.key!==undefined?{key:original.key}:{})};
+ saveDB();
+}
 function removeItem(type,id){if(!confirm('تأكيد حذف السجل؟ لا يمكن التراجع إلا من نسخة احتياطية.'))return;db[type]=db[type].filter(x=>(x.id??x.key)!==id);saveDB()}
-function navSetup(){document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='page-'+b.dataset.page));$('crumb').textContent=b.textContent.trim();$('sidebar').classList.remove('open');renderAll()}));$('menuBtn').onclick=()=>$('sidebar').classList.toggle('open');document.querySelectorAll('[data-tabs]').forEach(group=>group.querySelectorAll('[data-sub]').forEach(b=>b.addEventListener('click',()=>{group.querySelectorAll('[data-sub]').forEach(x=>x.classList.toggle('active',x===b));let prefix=group.dataset.tabs;document.querySelectorAll(`[id^="${prefix}-"]`).forEach(x=>x.classList.toggle('active',x.id===prefix+'-'+b.dataset.sub))})));document.body.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)removeItem(b.dataset.del,b.dataset.id)})}
+function navSetup(){document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id==='page-'+b.dataset.page));$('crumb').textContent=b.textContent.trim();$('sidebar').classList.remove('open');renderAll()}));$('menuBtn').onclick=()=>$('sidebar').classList.toggle('open');document.querySelectorAll('[data-tabs]').forEach(group=>group.querySelectorAll('[data-sub]').forEach(b=>b.addEventListener('click',()=>{group.querySelectorAll('[data-sub]').forEach(x=>x.classList.toggle('active',x===b));let prefix=group.dataset.tabs;document.querySelectorAll(`[id^="${prefix}-"]`).forEach(x=>x.classList.toggle('active',x.id===prefix+'-'+b.dataset.sub))})));document.body.addEventListener('click',e=>{const edit=e.target.closest('[data-edit]');if(edit){editItem(edit.dataset.edit,edit.dataset.id);return}const del=e.target.closest('[data-del]');if(del)removeItem(del.dataset.del,del.dataset.id)})}
 function renderAll(){
 $('sAssets').textContent=db.assets.length;$('sRooms').textContent=db.rooms.length;$('sDue').textContent=db.plans.filter(p=>dueDate(p)<=today()).length;$('sCapa').textContent=db.capas.filter(c=>c.status!=='مغلق بعد التحقق').length;
 $('roomsTable').innerHTML=table(['Room ID','الاسم','القسم','Grade','الحجم m³','ACH','Supply أولي','AHU','إجراء'],db.rooms.map(r=>tr([esc(r.id),esc(r.name),esc(r.dept),esc(r.grade),fmt((r.L||0)*(r.W||0)*(r.H||0)),fmt(r.ach),fmt(Math.max((r.L||0)*(r.W||0)*(r.H||0)*(r.ach||0),r.oa||0)),esc(r.ahu),actionBtn('rooms',r.id)])));
